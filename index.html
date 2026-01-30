@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Word Blast: Master Edition</title>
+    <style>
+        :root { --cell: 44px; --gap: 4px; --primary: #38ef7d; --bg: #0d0d12; }
+        * { box-sizing: border-box; user-select: none; touch-action: none; -webkit-tap-highlight-color: transparent; }
+        body { background: var(--bg); color: white; font-family: sans-serif; margin: 0; height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; }
+
+        #ui { width: 380px; padding: 10px; z-index: 100; }
+        .top-bar { display: flex; justify-content: space-between; align-items: center; }
+        .stats { display: flex; gap: 8px; flex: 1; }
+        .stat-box { background: #1a1a24; flex: 1; padding: 8px; border-radius: 12px; text-align: center; border: 1px solid #333; }
+        .stat-box b { display: block; font-size: 20px; color: var(--primary); }
+        .stat-box small { font-size: 10px; color: #777; }
+        .btn-circle { width: 44px; height: 44px; border-radius: 12px; border: 1px solid #444; background: #1a1a24; color: white; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 20px; }
+
+        #grid-wrap { background: #1a1a24; padding: 8px; border-radius: 16px; border: 2px solid #252533; }
+        #board { display: grid; grid-template-columns: repeat(8, var(--cell)); grid-template-rows: repeat(8, var(--cell)); gap: var(--gap); }
+        .slot { width: var(--cell); height: var(--cell); background: rgba(255,255,255,0.05); border-radius: 6px; }
+        
+        .block { width: var(--cell); height: var(--cell); border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 900; color: white; box-shadow: inset 0 -4px 0 rgba(0,0,0,0.25); pointer-events: none; }
+        .c1 { background: #ff4757; } .c2 { background: #1e90ff; } .c3 { background: #2ed573; }
+        .c4 { background: #ffa502; } .c5 { background: #a55eea; }
+        .ghost { background: rgba(56, 239, 125, 0.4) !important; outline: 2px solid var(--primary); }
+
+        #hand { margin-top: 20px; display: flex; justify-content: center; gap: 15px; width: 380px; height: 120px; }
+        .shape-item { cursor: grab; display: flex; align-items: center; justify-content: center; }
+        .shape-inner { display: grid; gap: 2px; transform: scale(0.6); pointer-events: none; transition: none; }
+        
+        .dragging { position: fixed; z-index: 10000; pointer-events: none; transform: scale(1.0) !important; opacity: 0.9; transition: none; will-change: top, left; }
+
+        .overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.95); z-index: 20000; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+        .btn-big { padding: 18px 50px; background: var(--primary); border: none; border-radius: 40px; font-weight: 800; font-size: 22px; color: #000; cursor: pointer; margin-top: 15px; width: 280px; }
+        .btn-secondary { background: #333; color: white; margin-top: 10px; }
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+    <div id="screen-start" class="overlay">
+        <h1 style="color: var(--primary); font-size: 50px; margin: 0; letter-spacing: -2px;">WORD BLAST</h1>
+        <button class="btn-big" onclick="startGame()">ИГРАТЬ</button>
+    </div>
+
+    <div id="screen-over" class="overlay hidden">
+        <h2 style="color: #ff4757; font-size: 40px; margin-bottom: 5px;">НЕТ ХОДОВ</h2>
+        <p id="final-res" style="font-size: 20px; margin-bottom: 20px; color: #aaa;"></p>
+        <button class="btn-big" onclick="resetGame()">ИГРАТЬ ЗАНОВО</button>
+        <button class="btn-big btn-secondary" onclick="location.reload()">ГЛАВНОЕ МЕНЮ</button>
+    </div>
+
+    <div id="ui">
+        <div class="top-bar">
+            <div class="stats">
+                <div class="stat-box"><small>РЕКОРД</small><b id="best">0</b></div>
+                <div class="stat-box"><small>СЧЕТ</small><b id="score">0</b></div>
+            </div>
+            <div class="nav">
+                <button class="btn-circle" onclick="resetGame()">🔄</button>
+                <button class="btn-circle" onclick="location.reload()">🏠</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="grid-wrap">
+        <div id="board"></div>
+    </div>
+
+    <div id="hand"></div>
+
+    <script>
+        const ALPHABET = "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ";
+        const DICT = ["КОТ","ТОК","ДОМ","МИР","РОТ","ДАР","МАМА","ПАПА","НЕБО","ВОДА","РЕКА","МОРЕ","ОКНО","ХЛЕБ","РУКА","ЛИЦО","СТОЛ","СЛОВО","ИГРА","КНИГА","ГОРОД","ЛЕС","СОН","НОС","ЛУК","ЖУК","РАК","МАК","УРА","БОК","БАК","ШАГ","ВИД","ВЕС","ЧАС","НИЗ","ГОЛ","ГОД","БОГ","ВАЛ","ВОР","ГАЗ","ДНО","ДУХ","ЕЛЬ","ЖАР","ЗАЛ","ЗЛО","ИМЯ","ЛАД","ЛАК","ЛОБ","МЕЛ","МОР","МЯЧ","НИК","ОСА","ПАР","ПАС","ПИР","ПОЛ","РАБ","РОВ","РЯД","САД","СЕВ","СОР","ТАЗ","ТОН","ТУТ","УХО","ФОН","ХОД","ХОР","ЧАЙ","ЧИН","ШОК","ШОУ","ЩИТ","ЭХО","ЭРА","ЮЛА"];
+        const SHAPES = [
+            {m:[[1,1],[1,1]], c:'c4'}, {m:[[1,1,1,1]], c:'c2'}, 
+            {m:[[1,1,1]], c:'c2'}, {m:[[1,0],[1,0],[1,1]], c:'c3'},
+            {m:[[1,1,1],[0,1,0]], c:'c5'}, {m:[[1]], c:'c1'},
+            {m:[[0,1],[1,1],[1,0]], c:'c1'}, {m:[[1,1,1],[1,0,0]], c:'c3'}
+        ];
+
+        let grid = Array(8).fill().map(() => Array(8).fill(null));
+        let score = 0, best = localStorage.getItem('wb_best_final_v4') || 0;
+        let currentHandShapes = []; // Храним данные фигур в руке для проверки Game Over
+
+        document.getElementById('best').innerText = best;
+
+        function startGame() {
+            document.querySelectorAll('.overlay').forEach(el => el.classList.add('hidden'));
+            const b = document.getElementById('board');
+            b.innerHTML = '';
+            for(let i=0; i<64; i++) {
+                const s = document.createElement('div');
+                s.className = 'slot'; s.id = `s-${Math.floor(i/8)}-${i%8}`;
+                b.appendChild(s);
+            }
+            spawn();
+        }
+
+        function resetGame() { 
+            score = 0; 
+            grid = Array(8).fill().map(() => Array(8).fill(null)); 
+            document.getElementById('score').innerText = '0'; 
+            startGame(); 
+        }
+
+        function getRandomLetters(count) {
+            let shuffled = ALPHABET.split('').sort(() => 0.5 - Math.random());
+            return shuffled.slice(0, count);
+        }
+
+        function spawn() {
+            const h = document.getElementById('hand');
+            h.innerHTML = '';
+            currentHandShapes = [];
+            for(let i=0; i<3; i++) {
+                const s = SHAPES[Math.floor(Math.random()*SHAPES.length)];
+                const item = document.createElement('div');
+                item.className = 'shape-item';
+                const inner = document.createElement('div');
+                inner.className = 'shape-inner';
+                inner.style.gridTemplateColumns = `repeat(${s.m[0].length}, var(--cell))`;
+                
+                let blocksCount = s.m.flat().filter(v => v).length;
+                let uniqueLetters = getRandomLetters(blocksCount);
+                let letterIndex = 0;
+                let blocksData = [];
+
+                s.m.forEach((row, r) => {
+                    row.forEach((v, c) => {
+                        const cell = document.createElement('div');
+                        cell.style.width = 'var(--cell)'; cell.style.height = 'var(--cell)';
+                        if(v) {
+                            const L = uniqueLetters[letterIndex++];
+                            cell.innerHTML = `<div class="block ${s.c}">${L}</div>`;
+                            blocksData.push({r, c, L, color: s.c});
+                        }
+                        inner.appendChild(cell);
+                    });
+                });
+
+                item.appendChild(inner);
+                h.appendChild(item);
+                currentHandShapes.push({el: item, blocks: blocksData, rows: s.m.length, cols: s.m[0].length});
+                setupDrag(item, blocksData, s.m.length, s.m[0].length);
+            }
+            checkGameOver();
+        }
+
+        function setupDrag(el, blocks, rows, cols) {
+            el.onpointerdown = (e) => {
+                const clone = el.cloneNode(true);
+                clone.classList.add('dragging');
+                const w = cols * 44, h_ = rows * 44;
+                const moveAt = (px, py) => {
+                    clone.style.left = (px - w/2) + 'px';
+                    clone.style.top = (py - h_/2) + 'px';
+                };
+                moveAt(e.clientX, e.clientY);
+                document.body.appendChild(clone);
+                el.style.visibility = 'hidden';
+
+                const onMove = (me) => {
+                    window.requestAnimationFrame(() => moveAt(me.clientX, me.clientY));
+                    document.querySelectorAll('.slot').forEach(s => s.classList.remove('ghost'));
+                    const pos = getPos(me.clientX, me.clientY, rows, cols);
+                    if(pos && blocks.every(b => pos.r+b.r < 8 && pos.c+b.c < 8 && !grid[pos.r+b.r][pos.c+b.c])) {
+                        blocks.forEach(b => document.getElementById(`s-${pos.r+b.r}-${pos.c+b.c}`).classList.add('ghost'));
+                    }
+                };
+
+                const onUp = (me) => {
+                    window.removeEventListener('pointermove', onMove);
+                    window.removeEventListener('pointerup', onUp);
+                    const pos = getPos(me.clientX, me.clientY, rows, cols);
+                    
+                    if(pos && blocks.every(b => pos.r+b.r < 8 && pos.c+b.c < 8 && !grid[pos.r+b.r][pos.c+b.c])) {
+                        blocks.forEach(b => {
+                            grid[pos.r+b.r][pos.c+b.c] = b;
+                            document.getElementById(`s-${pos.r+b.r}-${pos.c+b.c}`).innerHTML = `<div class="block ${b.color}">${b.L}</div>`;
+                        });
+                        currentHandShapes = currentHandShapes.filter(s => s.el !== el);
+                        el.remove();
+                        score += blocks.length * 10;
+                        checkLogic();
+                        if(!currentHandShapes.length) spawn();
+                        else checkGameOver();
+                    } else { 
+                        el.style.visibility = 'visible'; 
+                    }
+                    clone.remove();
+                    document.querySelectorAll('.slot').forEach(s => s.classList.remove('ghost'));
+                };
+                window.addEventListener('pointermove', onMove);
+                window.addEventListener('pointerup', onUp);
+            };
+        }
+
+        function getPos(x, y, rows, cols) {
+            const b = document.getElementById('board').getBoundingClientRect();
+            const r = Math.round((y - b.top - (rows * 22)) / 48);
+            const c = Math.round((x - b.left - (cols * 22)) / 48);
+            return (r >= 0 && r <= 8 - rows && c >= 0 && c <= 8 - cols) ? {r, c} : null;
+        }
+
+        function checkLogic() {
+            let clear = new Set();
+            let mult = 1;
+            for(let r=0; r<8; r++) if(grid[r].every(x=>x)) grid[r].forEach((_,c)=>clear.add(`${r}-${c}`));
+            for(let c=0; c<8; c++) {
+                let f=true; for(let r=0; r<8; r++) if(!grid[r][c]) f=false;
+                if(f) for(let r=0; r<8; r++) clear.add(`${r}-${c}`);
+            }
+            const scan = (arr, isR, idx) => {
+                let s = arr.map(b => b ? b.L : ' ').join('');
+                DICT.forEach(w => {
+                    let p = s.indexOf(w);
+                    if(p !== -1) { mult = 3; for(let i=0; i<w.length; i++) clear.add(isR ? `${idx}-${p+i}` : `${p+i}-${idx}`); }
+                });
+            };
+            for(let i=0; i<8; i++) { scan(grid[i], true, i); scan(grid.map(r => r[i]), false, i); }
+            if(clear.size) {
+                score += clear.size * 15 * mult;
+                clear.forEach(id => { let [r,c] = id.split('-').map(Number); grid[r][c] = null; document.getElementById(`s-${r}-${c}`).innerHTML = ''; });
+            }
+            document.getElementById('score').innerText = score;
+            if(score > best) { best = score; localStorage.setItem('wb_best_final_v4', best); document.getElementById('best').innerText = best; }
+        }
+
+        function checkGameOver() {
+            // Если в руке пусто, мы ждем спавна, проверка не нужна
+            if(!currentHandShapes.length) return;
+
+            // Проверяем каждую фигуру из руки
+            let canPlaceAny = currentHandShapes.some(shape => {
+                // Пробуем поставить фигуру в каждую клетку поля 8x8
+                for(let r = 0; r <= 8 - shape.rows; r++) {
+                    for(let c = 0; c <= 8 - shape.cols; c++) {
+                        // Если все блоки фигуры помещаются на свободные клетки
+                        if(shape.blocks.every(b => !grid[r + b.r][c + b.c])) return true;
+                    }
+                }
+                return false;
+            });
+
+            if(!canPlaceAny) {
+                document.getElementById('final-res').innerText = `ВАШ СЧЕТ: ${score}`;
+                document.getElementById('screen-over').classList.remove('hidden');
+            }
+        }
+    </script>
+</body>
+</html>
